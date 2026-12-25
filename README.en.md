@@ -18,4 +18,14 @@ Review code before passing --trust. Execution runs with your permissions without
 
 Copy examples/demo.json to create a project. File paths resolve relative to the project JSON. Add template to point to a DOCX file. Each test takes input and optional expected strings. Missing expectations are explicitly marked unverified. The CLI returns 3 for failed or unverified tests, 2 for argument or PDF export errors.
 
-Outputs include report.docx, optional report.pdf, per-case transcripts, review.md and evidence.json with source, digest and execution results. Windows desktop mode can capture the app's own short log windows. CLI uses plain text. Review the contents before sharing. Provide explanations and worked examples yourself or follow SKILL.md with an agent. No language model is embedded.
+Outputs include report.docx, optional report.pdf, per-case transcripts, review.md and evidence.json with source, digest and execution results. Windows desktop mode can capture the app's own short log windows. CLI uses plain text. Review the contents before sharing. Provide explanations and worked examples yourself or follow SKILL.md with an agent. The optional Windows launcher downloads a verified llama.cpp runtime and Qwen2.5 1.5B weights (about 1.15 GB) next to the EXE. Start it in the model settings panel. Review AI-generated calculations before use.
+
+
+## v0.2
+
+Use the assignment preview to extract labeled examples, or opt into model-assisted parsing. Save custom heading aliases with a project. DOCX tables with an empty cell next to a recognized label are supported. AI writing fills empty sections by default. Review draft.json before regenerating.
+
+    python cli.py examples/assignment.md --parse
+    python cli.py examples/demo.json --trust --ai --rewrite --output reports
+
+Configure REPORT_MASTER_URL, REPORT_MASTER_MODEL and REPORT_MASTER_KEY for a JSON-capable Chat Completions endpoint. The default server is local on port 18082. With --ai, parsing sends assignment text. Writing also sends source and up to four case excerpts. Remote providers require HTTPS and may charge for requests. No credentials are stored in a project. Exit 4 means AI failed and the original report was retained.

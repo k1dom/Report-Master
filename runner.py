@@ -41,7 +41,14 @@ def execute(args, folder, stdin, timeout):
             stderr=subprocess.PIPE,
             creationflags=flags,
             start_new_session=os.name != "nt",
-            env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+            env={
+                **{
+                    k: v
+                    for k, v in os.environ.items()
+                    if k.upper() != "REPORT_MASTER_KEY"
+                },
+                "PYTHONIOENCODING": "utf-8",
+            },
         )
         buffers = [bytearray(), bytearray()]
         overflow = threading.Event()

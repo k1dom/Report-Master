@@ -33,7 +33,32 @@ def main():
         action="store_true",
         help="inspect a docx template without execution",
     )
+    parser.add_argument(
+        "--parse",
+        action="store_true",
+        help="extract assignment as JSON without execution",
+    )
+    parser.add_argument(
+        "--ai",
+        action="store_true",
+        help="send assignment and, when running, source and test excerpts to configured model",
+    )
+    parser.add_argument(
+        "--rewrite",
+        action="store_true",
+        help="replace filled sections in generated copy",
+    )
     args = parser.parse_args()
+    from assistant_ai import extract, settings
+
+    ai = settings() if args.ai else None
+    if args.parse:
+        print(
+            json.dumps(
+                extract(read_task(args.project), ai), ensure_ascii=False, indent=2
+            )
+        )
+        return
     if args.inspect:
         print(inspect_template(args.project))
         return
@@ -44,8 +69,10 @@ def main():
         data["pdf"] = True
     if args.output:
         data["output"] = args.output
-    dest = generate(data)
+    dest = generate(data, ai=ai, overwrite=args.rewrite)
     print(dest)
+    if (dest / "AI-error.txt").exists():
+        raise SystemExit(4)
     if data.get("pdf") and not (dest / "report.pdf").exists():
         raise SystemExit(2)
     record = json.loads((dest / "evidence.json").read_text(encoding="utf8"))

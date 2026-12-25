@@ -14,6 +14,10 @@ int main() {
     while (q--) {
         int l, r;
         if (!(cin >> l >> r) || l < 1 || r > n || l > r) return 1;
+        if (n <= 20)
+            clog << "[trace] S[" << r << "] - S[" << l - 1 << "] = "
+                 << sum[r] << " - " << sum[l - 1] << " = "
+                 << sum[r] - sum[l - 1] << '\n';
         cout << sum[r] - sum[l - 1] << '\n';
     }
 }

@@ -8,17 +8,13 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog as fd
 from tkinter import messagebox as mb
-from tkinter import ttk
 from tkinter.scrolledtext import ScrolledText
 
 from cli import load
-from report import FIELDS, generate, inspect_template, read_task
+from report import generate, read_task
 from runner import validate
+from studio import INK, NAV, TEAL, Studio
 
-NAV = "#102b38"
-TEAL = "#08786b"
-BG = "#f0f4f5"
-INK = "#173648"
 HOME = Path(__file__).resolve().parent
 
 
@@ -78,14 +74,9 @@ def capture(root, text, path):
         w.destroy()
 
 
-class App:
+class App(Studio):
     def __init__(self, root):
         self.root = root
-        root.title("Report Master  ·  实验报告工作台")
-        root.configure(bg=BG)
-        root.geometry("1080x740")
-        root.minsize(860, 640)
-        root.option_add("*Font", ("Microsoft YaHei UI", 10))
         self.vars = {
             k: tk.StringVar()
             for k in ("title", "name", "student_id", "source", "template", "output")
@@ -99,133 +90,7 @@ class App:
         self.last = None
         self.jobs = queue.Queue()
         self.busy = False
-        style = ttk.Style()
-        style.theme_use("clam")
-        style.configure("TNotebook", background=BG, borderwidth=0)
-        style.configure(
-            "TNotebook.Tab",
-            padding=(13, 9),
-            background=BG,
-            foreground=INK,
-            font=("Microsoft YaHei UI", 10),
-        )
-        style.map(
-            "TNotebook.Tab",
-            background=[("selected", TEAL)],
-            foreground=[("selected", "white")],
-        )
-        top = tk.Frame(root, bg=NAV)
-        top.pack(fill="x")
-        tk.Label(
-            top, text="  R / M", font=("Consolas", 18, "bold"), fg="#5ee2c0", bg=NAV
-        ).pack(side="left", padx=10, pady=16)
-        tk.Label(
-            top, text="Report Master", font=("Segoe UI", 17, "bold"), fg="white", bg=NAV
-        ).pack(side="left")
-        for title, cmd in [
-            ("保存项目", self.save),
-            ("打开项目", self.open),
-            ("载入示例", self.demo),
-        ]:
-            self.button(top, title, cmd, "#214453").pack(side="right", padx=7, pady=12)
-        bottom = tk.Frame(root, bg="white")
-        bottom.pack(side="bottom", fill="x")
-        self.go = self.button(bottom, "  运行并生成报告  →  ", self.start)
-        self.go.pack(side="right", padx=16, pady=14)
-        self.button(bottom, "打开目录", self.reveal, NAV).pack(side="right")
-        tk.Label(
-            bottom,
-            textvariable=self.status,
-            bg="white",
-            fg=TEAL,
-            anchor="w",
-            wraplength=480,
-            justify="left",
-        ).pack(side="left", padx=20)
-        body = tk.Frame(root, bg=BG)
-        body.pack(expand=True, fill="both", padx=20, pady=18)
-        left = tk.Frame(body, bg="white", padx=18, pady=14, width=350)
-        left.pack(side="left", fill="y")
-        left.pack_propagate(False)
-        self.label(left, "01    实验与文件", True)
-        self.field(left, "title", "实验名称")
-        pair = tk.Frame(left, bg="white")
-        pair.pack(fill="x")
-        for k in ["name", "student_id"]:
-            cell = tk.Frame(pair, bg="white")
-            cell.pack(side="left", expand=True, fill="x")
-            self.field(cell, k, FIELDS[k])
-        for key, label in [
-            ("source", "单文件源码"),
-            ("template", "Word 模板  ·  可选"),
-            ("output", "输出位置"),
-        ]:
-            self.field(left, key, label, True)
-        self.button(left, "检查模板匹配", self.inspect, NAV).pack(anchor="w", pady=9)
-        for text, v in [
-            ("导出 PDF（Word / LibreOffice）", self.pdf),
-            ("截取运行日志窗口（Windows）", self.shots),
-        ]:
-            tk.Checkbutton(
-                left,
-                text=text,
-                variable=v,
-                bg="white",
-                activebackground="white",
-                fg=INK,
-            ).pack(anchor="w")
-        right = tk.Frame(body, bg=BG)
-        right.pack(side="left", expand=True, fill="both", padx=(18, 0))
-        self.tabs = ttk.Notebook(right)
-        self.tabs.pack(expand=True, fill="both")
-        self.text = {}
-        for tab, keys in [
-            ("02   题目", ["task"]),
-            ("03   用例", ["cases"]),
-            ("04   解答", ["solution", "walkthrough", "flow"]),
-            ("05   分析", ["analysis", "reflection"]),
-            ("日志", ["log"]),
-        ]:
-            frame = tk.Frame(self.tabs, bg="white", padx=16, pady=12)
-            self.tabs.add(frame, text=tab)
-            if tab.startswith("02"):
-                self.button(
-                    frame, "导入要求   TXT / MD / DOCX / PDF", self.import_task
-                ).pack(anchor="w", pady=6)
-            if "cases" in keys:
-                self.label(
-                    frame, "逐条编辑，或直接修改下方 JSON 数组。未填预期时仅记录输出。"
-                )
-                bar = tk.Frame(frame, bg="white")
-                bar.pack(fill="x")
-                self.button(bar, "＋ 添加用例", lambda: self.edit_case(None)).pack(
-                    side="left"
-                )
-                self.button(bar, "编辑已有用例", lambda: self.edit_case(0), NAV).pack(
-                    side="left", padx=8
-                )
-            for k in keys:
-                label = FIELDS.get(k, "运行记录" if k == "log" else "测试用例")
-                self.label(
-                    frame, label + ("   ·   每行一个步骤" if k == "flow" else ""), True
-                )
-                t = ScrolledText(
-                    frame,
-                    wrap="word",
-                    height=3,
-                    width=20,
-                    bg="#f6f9fa",
-                    fg=INK,
-                    relief="flat",
-                    padx=12,
-                    pady=10,
-                    undo=True,
-                    font=("Consolas" if k == "cases" else "Microsoft YaHei UI", 11),
-                )
-                t.pack(expand=True, fill="both", pady=(0, 5))
-                self.text[k] = t
-        self.set("cases", json.dumps([{"input": ""}], indent=2))
-        root.after(75, self.poll)
+        self.layout(root)
 
     def label(self, f, text, strong=False):
         tk.Label(
@@ -246,8 +111,8 @@ class App:
             text=text,
             command=lambda: self.safe(cmd),
             bg=bg,
-            fg="white",
-            activebackground="#16535c",
+            fg=TEAL if bg == "#edf2fc" else "white",
+            activebackground="#234ba1",
             activeforeground="white",
             relief="flat",
             cursor="hand2",
@@ -263,14 +128,14 @@ class App:
 
     def field(self, f, k, label, browse=False):
         self.label(f, label)
-        row = tk.Frame(f, bg="#eff4f6")
+        row = tk.Frame(f, bg="#f2f5fa")
         row.pack(fill="x", pady=1)
         if browse:
             self.button(row, "…", lambda: self.pick(k), NAV).pack(side="right")
         tk.Entry(
             row,
             textvariable=self.vars[k],
-            bg="#eff4f6",
+            bg="#f2f5fa",
             fg=INK,
             relief="flat",
             width=10,
@@ -354,10 +219,10 @@ class App:
             self.set("task", read_task(p))
 
     def inspect(self):
-        p = self.vars["template"].get()
-        mb.showinfo("模板匹配", inspect_template(p) if p else "当前采用内置 A4 模板")
+        self.mapping()
 
     def apply(self, d):
+        self.aliases = d.get("aliases", {})
         for k, v in self.vars.items():
             v.set(d.get(k, ""))
         for k in self.text:
@@ -368,7 +233,7 @@ class App:
                 else json.dumps(d[k], ensure_ascii=False, indent=2),
             )
         self.pdf.set(d.get("pdf", False))
-        self.tabs.select(0)
+        self.select(0)
 
     def demo(self):
         d = load(HOME / "examples" / "demo.json")
@@ -384,7 +249,11 @@ class App:
     def data(self):
         d = {k: v.get().strip() for k, v in self.vars.items()}
         d.update({k: self.get(k) for k in self.text if k not in ("log", "cases")})
-        d.update(cases=validate(json.loads(self.get("cases"))), pdf=self.pdf.get())
+        d.update(
+            aliases=self.aliases,
+            cases=validate(json.loads(self.get("cases"))),
+            pdf=self.pdf.get(),
+        )
         return d
 
     def save(self):
@@ -393,6 +262,12 @@ class App:
             defaultextension=".json", filetypes=[("项目", "*.json")]
         )
         if p:
+            if getattr(sys, "frozen", False) and Path(d["source"]).is_relative_to(HOME):
+                import uuid
+
+                sample = Path(p).with_name("range-" + uuid.uuid4().hex[:8] + ".cpp")
+                sample.write_bytes(Path(d["source"]).read_bytes())
+                d["source"] = str(sample)
             Path(p).write_text(
                 json.dumps(d, ensure_ascii=False, indent=2), encoding="utf8"
             )
@@ -416,9 +291,13 @@ class App:
             f"即将以当前用户权限执行以下源码，无沙箱隔离。请仅使用已检查的源码和可信模板。\n\n{d['source']}\n\n继续吗？",
         ):
             return
+        cfg = self.consent("题目、源码和运行片段") if self.ai.get() else None
+        if self.ai.get() and not cfg:
+            return
+        overwrite = self.replace.get()
         self.busy = True
         self.go.configure(state="disabled")
-        self.tabs.select(4)
+        self.select(4)
         self.set("log", "")
         shots = self.shots.get()
 
@@ -428,6 +307,8 @@ class App:
                     d,
                     lambda s: self.jobs.put(("log", s)),
                     self.request_capture if shots else None,
+                    ai=cfg,
+                    overwrite=overwrite,
                 )
                 self.jobs.put(("done", (out, d["pdf"])))
             except Exception as e:
@@ -443,13 +324,31 @@ class App:
     def poll(self):
         while not self.jobs.empty():
             kind, obj = self.jobs.get()
+            if kind == "progress":
+                self.status.set(obj)
+                continue
+            if kind == "ready":
+                from assistant_ai import DEFAULT
+
+                self.endpoint.set(DEFAULT)
+                self.secret.set("")
+                self.model.set("local")
+                self.busy = False
+                self.go.configure(state="normal")
+                self.status.set(obj)
+                continue
             if kind == "capture":
                 text, path, reply = obj
                 reply.put(capture(self.root, text, path))
                 continue
-            if kind in ("error", "done"):
+            if kind in ("error", "done", "parsed"):
                 self.busy = False
                 self.go.configure(state="normal")
+            if kind == "parsed":
+                self.preview(obj)
+                continue
+            if kind == "error":
+                self.select(4)
             if kind == "done":
                 self.last, pdf = obj
                 rec = json.loads(
@@ -458,6 +357,10 @@ class App:
                 obj = "生成完成    ·    " + " / ".join(
                     r["status"] for r in rec["results"][:6]
                 )
+                if (self.last / "AI-error.txt").exists():
+                    obj += " · AI 失败，保留原稿"
+                if (self.last / "draft.json").exists():
+                    obj += " · AI 草稿待复核"
                 if pdf and not (self.last / "report.pdf").exists():
                     obj += "   ·   PDF 导出失败"
             self.text["log"].insert("end", obj + "\n\n")
@@ -473,12 +376,27 @@ if __name__ == "__main__":
         "WM_DELETE_WINDOW",
         lambda: mb.showinfo("请稍候", "任务进行中") if app.busy else root.destroy(),
     )
-    if sys.argv[1:] == ["--demo", "--trust"]:
+    if sys.argv[1:] in (["--demo", "--trust"], ["--demo", "--trust", "--local-ai"]):
         app.demo()
         root.update()
         data = app.data()
         data.update(output=str(Path.cwd()), pdf=True)
-        generate(data, app.status.set, lambda text, path: capture(root, text, path))
+        cfg = None
+        if "--local-ai" in sys.argv:
+            from assistant_ai import DEFAULT, extract
+
+            app.engine.start(app.status.set)
+            cfg = (DEFAULT, "local", "")
+            parsed = extract(data["task"], cfg)
+            app.status.set(parsed["title"])
+        generate(
+            data,
+            app.status.set,
+            lambda text, path: capture(root, text, path),
+            ai=cfg,
+            overwrite=True,
+        )
+        app.engine.stop()
         root.destroy()
     else:
         root.mainloop()

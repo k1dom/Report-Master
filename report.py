@@ -77,7 +77,96 @@ def read_task(path):
     return decode(path.read_bytes())
 
 
-def route(doc):
+ALIASES.update(
+    {
+        "学生姓名": "name",
+        "学生学号": "student_id",
+        "学生编号": "student_id",
+        "学号/工号": "student_id",
+        "项目名称": "title",
+        "实验项目名称": "title",
+        "实验题名": "title",
+        "上机题目": "title",
+        "实验内容与要求": "task",
+        "实验目的及要求": "task",
+        "实验目的与内容": "task",
+        "实验目的": "task",
+        "问题描述": "task",
+        "实验原理与方法": "solution",
+        "实验方案设计": "solution",
+        "算法描述": "solution",
+        "设计思路": "solution",
+        "实验方案": "solution",
+        "程序设计流程图": "flow",
+        "算法流程图": "flow",
+        "实验步骤": "flow",
+        "实验过程": "flow",
+        "算法步骤": "flow",
+        "程序清单": "code",
+        "程序源代码": "code",
+        "源程序": "code",
+        "源程序代码": "code",
+        "核心代码": "code",
+        "样例分析": "walkthrough",
+        "测试样例": "walkthrough",
+        "样例说明": "walkthrough",
+        "运行截图": "results",
+        "运行结果截图": "results",
+        "程序运行结果": "results",
+        "实验数据及结果": "results",
+        "实验结果与截图": "results",
+        "实验结果与分析": "analysis",
+        "实验结果及分析": "analysis",
+        "结果分析与讨论": "analysis",
+        "实验分析": "analysis",
+        "心得体会": "reflection",
+        "实验体会": "reflection",
+        "实验总结与心得": "reflection",
+        "总结与反思": "reflection",
+        "studentname": "name",
+        "studentid": "student_id",
+        "title": "title",
+        "sourcecode": "code",
+        "results": "results",
+        "discussion": "analysis",
+        "conclusion": "reflection",
+    }
+)
+
+
+def normalized(text):
+    text = re.sub(r"\s+", "", text).lower()
+    text = re.sub(
+        r"^(?:第?[一二三四五六七八九十\d]+[章节、.．)）:]|[（(][一二三四五六七八九十\d]+[）)])",
+        "",
+        text,
+    )
+    return re.sub(r"[（(](?:必填|选填|附截图|.*?分)[）)]$", "", text.strip(":：_—"))
+
+
+def route(doc, aliases=None):
+    labels = {normalized(k): v for k, v in ALIASES.items()}
+    for k, v in (aliases or {}).items():
+        if not normalized(k) or v not in FIELDS:
+            raise ValueError("自定义模板映射无效")
+        labels[normalized(k)] = v
+    targets = {}
+    for table in doc.tables:
+        for row in table.rows:
+            cells = []
+            for c in row.cells:
+                if not cells or cells[-1]._tc != c._tc:
+                    cells.append(c)
+            for a, b in zip(cells, cells[1:]):
+                if (
+                    len(a.paragraphs) == 1
+                    and not b.tables
+                    and len(b.paragraphs) == 1
+                    and not b.text.strip()
+                    and not b._tc.xpath(".//w:drawing")
+                ):
+                    targets[a.paragraphs[0]._p] = b.paragraphs[0]
+
     found = {}
     for p in paragraphs(doc):
         for key in MARK.findall(p.text):
@@ -86,17 +175,14 @@ def route(doc):
             found.setdefault(key, []).append((p, True))
     marked = set(found)
     for p in paragraphs(doc):
-        label = re.sub(
-            r"^\s*(?:[（(]?[一二三四五六七八九十0-9]+[）).、．]\s*)?", "", p.text
-        ).strip(" ：:\t")
-        key = ALIASES.get(label)
+        key = labels.get(normalized(p.text))
         if key and key not in marked and key not in found:
-            found[key] = [(p, False)]
+            found[key] = [(targets.get(p._p, p), False)]
     return found
 
 
-def inspect_template(path):
-    mapped = route(Document(path))
+def inspect_template(path, aliases=None):
+    mapped = route(Document(path), aliases)
     return (
         "已匹配  "
         + ("、".join(FIELDS[k] for k in mapped) or "无")
@@ -180,7 +266,7 @@ def compose(config, record, out, pics):
             doc.add_paragraph().add_run("姓名  {{name}}          学号  {{student_id}}"),
             10,
         )
-    mapped = route(doc)
+    mapped = route(doc, config.get("aliases")) if template else route(doc)
     results = record["results"]
     passed = sum(r["status"] == "通过" for r in results)
     summary = f"共 {len(results)} 组，{passed} 组通过。" + "  ".join(
@@ -192,7 +278,7 @@ def compose(config, record, out, pics):
         summary += " 这些用例的实际输出均与期望相符，仅覆盖本次输入。"
     values = {k: config.get(k, "") for k in FIELDS}
     values.update(
-        code=record["code"],
+        code=record["code"].replace("\r\n","\n"),
         results=summary,
         analysis=summary + "\n" + values["analysis"],
     )
@@ -322,9 +408,9 @@ def pdf_export(out):
         raise RuntimeError("PDF 未生成")
 
 
-def generate(config, notify=print, capture=None):
+def generate(config, notify=print, capture=None, ai=None, overwrite=False):
     if config.get("template"):
-        inspect_template(config["template"])
+        inspect_template(config["template"], config.get("aliases"))
     record = run(config["source"], config["cases"], notify, config.get("timeout", 5))
     out = Path(config["output"]).resolve() / datetime.now().strftime(
         "Report-%Y%m%d-%H%M%S-%f"
@@ -342,6 +428,38 @@ def generate(config, notify=print, capture=None):
             path = out / f"case-{i:02}.png"
             if capture(text, path):
                 pics[i] = path
+    ai_note = ""
+    if ai:
+        from assistant_ai import draft
+
+        notify("依据本次实际运行记录撰写报告")
+        try:
+            text = draft(config, record, ai)
+            config = dict(config)
+            for key in ("source", "output", "template"):
+                if config.get(key):
+                    config[key] = str(Path(config[key]).resolve())
+            if getattr(sys, "frozen", False) and Path(config["source"]).is_relative_to(
+                Path(sys._MEIPASS)
+            ):
+                sample = out / "range.cpp"
+                sample.write_text(record["code"], encoding="utf8")
+                config["source"] = str(sample)
+            for k, v in text.items():
+                if overwrite or not config.get(k, "").strip():
+                    config[k] = v
+            (out / "draft.json").write_text(
+                json.dumps(config, ensure_ascii=False, indent=2, default=str),
+                encoding="utf8",
+            )
+            ai_note = "AI 草稿已生成，请逐项复核推演与复杂度"
+            flagged = [FIELDS[k] for k in text if "［待核对］" in config.get(k, "")]
+            if flagged:
+                ai_note += "。需补充：" + "、".join(flagged)
+        except Exception as error:
+            ai_note = "AI 撰写失败，已保留原稿。" + str(error)
+            (out / "AI-error.txt").write_text(ai_note, encoding="utf8")
+        notify(ai_note)
     notify("排版 Word 文档")
     compose(config, record, out, pics)
     if config.get("pdf"):
@@ -362,6 +480,17 @@ def generate(config, notify=print, capture=None):
             f"- [{'x' if r['status'] == '通过' else ' '}] 用例 {i} · {r['status']} · "
             + ("日志窗口截图" if i in pics else "文本记录")
         )
+    if ai_note:
+        report.append(
+            "- [ ] 将 AI 推演逐步与手算对照，核对输出、边界、复杂度与未覆盖的情况"
+        )
+        if (
+            len(record["results"]) > 4
+            or len(record["code"]) > 5500
+            or len(config.get("task", "")) > 3000
+        ):
+            report.append("- [ ] 模型仅获得部分材料，逐段补齐其余内容")
+        report.append("- [ ] " + ai_note)
     report.extend("- [ ] 补充" + k for k in todo)
     report += ["- [ ] 复核题目、样例推演和代码一致性", "- [ ] 检查身份信息与分页"]
     if config.get("pdf"):

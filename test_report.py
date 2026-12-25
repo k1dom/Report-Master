@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from docx import Document
-from report import generate, read_task, inspect_template
+from report import generate, inspect_template, read_task
 from runner import run, validate
 
 
